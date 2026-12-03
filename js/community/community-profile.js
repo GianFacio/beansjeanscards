@@ -591,6 +591,7 @@
     }
 
     async function loadCards(profile) {
+        const selectedFilter = cardFilters.querySelector('.filter.active')?.dataset.gradeFilter || 'all';
         collection.hidden = false;
         collectionTitle.textContent = isOwner ? 'My Collection' : 'Card Collection';
         if (isAdmin && !isOwner) {
@@ -698,6 +699,9 @@
                 });
             });
         });
+        const selectedButton = [...cardFilters.querySelectorAll('[data-grade-filter]')]
+            .find(button => button.dataset.gradeFilter === selectedFilter);
+        if (selectedButton && selectedFilter !== 'all') selectedButton.click();
         cardEmpty.hidden = cards.length > 0;
         cardFilters.hidden = cards.length === 0;
     }

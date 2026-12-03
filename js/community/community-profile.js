@@ -632,7 +632,9 @@
             return Number(second.grade.slice(4)) - Number(first.grade.slice(4));
         });
         const recentCards = [...(data || [])].sort((first, second) => {
-            const addedOrder = new Date(second.created_at) - new Date(first.created_at);
+            const firstRecent = first.photo_updated_at || first.created_at;
+            const secondRecent = second.photo_updated_at || second.created_at;
+            const addedOrder = new Date(secondRecent) - new Date(firstRecent);
             if (addedOrder) return addedOrder;
             const firstOriginal = storePhotosById.get(first.source_store_card_id)?.createdAt || first.created_at;
             const secondOriginal = storePhotosById.get(second.source_store_card_id)?.createdAt || second.created_at;

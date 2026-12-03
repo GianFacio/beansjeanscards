@@ -67,13 +67,25 @@
     async function loadFeedCards(ownerIds) {
         const cards = [];
         for (let offset = 0; offset < ownerIds.length; offset += idChunkSize) {
-            const { data, error } = await client.from('community_cards')
+            const ids = ownerIds.slice(offset, offset + idChunkSize);
+            const { data: recentlyAdded, error: addedError } = await client.from('community_cards')
                 .select('*, owner:community_profiles!owner_id(username)')
-                .in('owner_id', ownerIds.slice(offset, offset + idChunkSize))
+                .in('owner_id', ids)
                 .order('created_at', { ascending: false })
                 .limit(feedLimit);
-            if (error) throw error;
-            cards.push(...data);
+            if (addedError) throw addedError;
+
+            const { data: recentlyUpdated, error: updatedError } = await client.from('community_cards')
+                .select('*, owner:community_profiles!owner_id(username)')
+                .in('owner_id', ids)
+                .not('photo_updated_at', 'is', null)
+                .order('photo_updated_at', { ascending: false })
+                .limit(feedLimit);
+            if (updatedError) throw updatedError;
+
+            const unique = new Map();
+            [...(recentlyUpdated || []), ...(recentlyAdded || [])].forEach(card => unique.set(card.id, card));
+            cards.push(...unique.values());
         }
         return cards;
     }
@@ -104,7 +116,7 @@
     function renderFeed(cards, storePhotos) {
         const groups = new Map();
         for (const card of cards) {
-            const label = groupLabel(card.created_at);
+            const label = groupLabel(card.photo_updated_at || card.created_at);
             if (!groups.has(label)) groups.set(label, []);
             groups.get(label).push(card);
         }
@@ -132,7 +144,7 @@
         const allCards = await loadFeedCards(ownerIds);
         const storePhotos = await loadStorePhotos(allCards);
         const cards = allCards
-            .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+            .sort((a, b) => new Date(b.photo_updated_at || b.created_at) - new Date(a.photo_updated_at || a.created_at))
             .slice(0, feedLimit);
         if (signedOut) return;
         if (cards.length === 0) {
@@ -141,7 +153,7 @@
             return;
         }
         renderFeed(cards, storePhotos);
-        window.communityFeedBadge.markViewed(session.user.id, cards[0].created_at);
+        window.communityFeedBadge.markViewed(session.user.id, cards[0].photo_updated_at || cards[0].created_at);
         try {
             await window.communityFavorites.refreshCounts(cards.map(card => card.id), feed);
             if (!signedOut) showNotice('');

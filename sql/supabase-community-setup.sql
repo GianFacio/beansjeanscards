@@ -164,6 +164,7 @@ create table if not exists public.community_cards (
     back_photo_path text,
     source_store_card_id text references public.cards (id) on delete cascade,
     created_at timestamptz not null default now(),
+    photo_updated_at timestamptz,
     constraint community_cards_photo_source_check check (
         (
             (photo_path is not null or back_photo_path is not null)
@@ -195,6 +196,8 @@ alter table public.community_cards
 alter table public.community_cards
     add column if not exists card_year text check (card_year is null or char_length(card_year) <= 9);
 alter table public.community_cards
+    add column if not exists photo_updated_at timestamptz;
+alter table public.community_cards
     alter column photo_path drop not null;
 alter table public.community_cards
     drop constraint if exists community_cards_photo_source_check;
@@ -218,6 +221,30 @@ create unique index if not exists community_cards_store_source_idx
     on public.community_cards (owner_id, source_store_card_id)
     where source_store_card_id is not null;
 
+create or replace function public.touch_community_card_photo_update()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+    if old.photos is distinct from new.photos then
+        update public.community_cards
+        set photo_updated_at = now()
+        where source_store_card_id = new.id;
+    end if;
+    return new;
+end;
+$$;
+
+revoke all on function public.touch_community_card_photo_update() from public, anon, authenticated;
+
+drop trigger if exists touch_community_card_photo_update on public.cards;
+create trigger touch_community_card_photo_update
+after update of photos on public.cards
+for each row
+execute function public.touch_community_card_photo_update();
+
 alter table public.community_cards enable row level security;
 revoke all on table public.community_cards from public, anon, authenticated;
 grant select on table public.community_cards to anon, authenticated;
@@ -227,6 +254,27 @@ grant insert (owner_id, name, detail, grade, title, rotation_enabled, is_grail, 
     on table public.community_cards to authenticated;
 grant update (name, detail, grade, title, rotation_enabled, is_grail, player, card_set, card_year, photo_path, back_photo_path)
     on table public.community_cards to authenticated;
+
+create or replace function public.set_community_card_photo_updated_at()
+returns trigger
+language plpgsql
+security definer
+set search_path = public
+as $$
+begin
+    if old.photo_path is distinct from new.photo_path
+       or old.back_photo_path is distinct from new.back_photo_path then
+        new.photo_updated_at = now();
+    end if;
+    return new;
+end;
+$$;
+
+drop trigger if exists set_community_card_photo_updated_at on public.community_cards;
+create trigger set_community_card_photo_updated_at
+before update of photo_path, back_photo_path on public.community_cards
+for each row
+execute function public.set_community_card_photo_updated_at();
 
 drop policy if exists "Members can view their own or public collections" on public.community_cards;
 drop policy if exists "Members can view their own collection" on public.community_cards;

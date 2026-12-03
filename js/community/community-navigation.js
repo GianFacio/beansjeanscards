@@ -48,12 +48,27 @@
             if (followsError) throw followsError;
             let unread = false;
             for (let offset = 0; offset < follows.length; offset += chunkSize) {
-                let query = client.from('community_cards').select('id')
+                const ids = follows.slice(offset, offset + chunkSize).map(follow => follow.followed_id);
+                let createdQuery = client.from('community_cards').select('id')
                     .in('owner_id', follows.slice(offset, offset + chunkSize).map(follow => follow.followed_id));
-                query = lastSeen ? query.gt('created_at', cutoff) : query.gte('created_at', cutoff);
-                const { data, error } = await query.limit(1);
+                createdQuery = lastSeen
+                    ? createdQuery.gt('created_at', cutoff)
+                    : createdQuery.gte('created_at', cutoff);
+                const { data, error } = await createdQuery.limit(1);
                 if (error) throw error;
                 if (data.length) {
+                    unread = true;
+                    break;
+                }
+
+                let photoQuery = client.from('community_cards').select('id')
+                    .in('owner_id', ids);
+                photoQuery = lastSeen
+                    ? photoQuery.gt('photo_updated_at', cutoff)
+                    : photoQuery.gte('photo_updated_at', cutoff);
+                const photoResult = await photoQuery.limit(1);
+                if (photoResult.error) throw photoResult.error;
+                if (photoResult.data.length) {
                     unread = true;
                     break;
                 }

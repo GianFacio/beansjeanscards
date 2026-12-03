@@ -67,8 +67,11 @@
                     ? photoQuery.gt('photo_updated_at', cutoff)
                     : photoQuery.gte('photo_updated_at', cutoff);
                 const photoResult = await photoQuery.limit(1);
-                if (photoResult.error) throw photoResult.error;
-                if (photoResult.data.length) {
+                if (photoResult.error) {
+                    if (!/photo_updated_at.*does not exist|column.*photo_updated_at/i.test(photoResult.error.message || '')) {
+                        throw photoResult.error;
+                    }
+                } else if (photoResult.data.length) {
                     unread = true;
                     break;
                 }

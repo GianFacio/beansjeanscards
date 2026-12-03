@@ -75,13 +75,22 @@
                 .limit(feedLimit);
             if (addedError) throw addedError;
 
-            const { data: recentlyUpdated, error: updatedError } = await client.from('community_cards')
-                .select('*, owner:community_profiles!owner_id(username)')
-                .in('owner_id', ids)
-                .not('photo_updated_at', 'is', null)
-                .order('photo_updated_at', { ascending: false })
-                .limit(feedLimit);
-            if (updatedError) throw updatedError;
+            let recentlyUpdated = [];
+            try {
+                const { data, error } = await client.from('community_cards')
+                    .select('*, owner:community_profiles!owner_id(username)')
+                    .in('owner_id', ids)
+                    .not('photo_updated_at', 'is', null)
+                    .order('photo_updated_at', { ascending: false })
+                    .limit(feedLimit);
+                if (error) {
+                    if (!/photo_updated_at.*does not exist|column.*photo_updated_at/i.test(error.message || '')) throw error;
+                } else {
+                    recentlyUpdated = data || [];
+                }
+            } catch (error) {
+                if (!/photo_updated_at.*does not exist|column.*photo_updated_at/i.test(error.message || '')) throw error;
+            }
 
             const unique = new Map();
             [...(recentlyUpdated || []), ...(recentlyAdded || [])].forEach(card => unique.set(card.id, card));
